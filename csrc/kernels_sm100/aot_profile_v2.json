@@ -1,0 +1,36 @@
+{
+  "schema": "int8dfk-aot-profile-v2",
+  "profile_id": "sm100a-fused64-size-independent-v2",
+  "architecture": "sm_100a",
+  "toolchain": {
+    "cuda_major": 13,
+    "cutlass": "4.6"
+  },
+  "integral_grid": {
+    "ao_lmax": 4,
+    "aux_lmax": 6,
+    "key_policy": "angular-momentum-only"
+  },
+  "g1_tridirect": {
+    "grade": "fused64",
+    "runner": "ws3",
+    "kp": {
+      "meaning": "pad128(max_mu_screened_survivor_width)",
+      "start": 128,
+      "stop": 4096,
+      "step": 128
+    },
+    "njp": {
+      "meaning": "occupied-column chunk capacity",
+      "values": [64, 128, 192, 256, 320, 384, 448, 512],
+      "overflow": "gram-additive-column-chunking"
+    },
+    "bdir": [0, 1]
+  },
+  "coverage": {
+    "nao_limit": null,
+    "zero_runtime_compile_when": "screened W_max <= 4096",
+    "kp_overflow": "record AOT miss and use the correct generic/decode path",
+    "selection": "shape-only; molecule identity, geometry hash and benchmark membership are forbidden"
+  }
+}

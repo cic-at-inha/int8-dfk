@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use INT8-DFK or the accompanying benchmark datasets, please cite this work."
+title: "INT8-DFK: Accelerating Density-Fitted Exchange with Fused INT8 Contractions and Lossless Compression on a Workstation GPU"
+type: software
+version: "1.0.0"
+date-released: "2026-12-15"
+license: Apache-2.0
+repository-code: "https://github.com/cic-at-inha/int8-dfk"
+url: "https://github.com/cic-at-inha/int8-dfk"
+authors:
+  - given-names: Yoonsung
+    family-names: Lee
+    orcid: "https://orcid.org/0009-0002-8057-5156"
+    affiliation: "Quantum Chemistry Laboratory, Department of Chemistry, and Institute of Next Generation Material Design, Hanyang University, Seoul 04763, Republic of Korea"
+  - given-names: Hyungjun
+    family-names: Kim
+    orcid: "https://orcid.org/0000-0002-7204-3718"
+    affiliation: "Quantum Chemistry Laboratory, Department of Chemistry, and Institute of Next Generation Material Design, Hanyang University, Seoul 04763, Republic of Korea"
+  - given-names: Sunghwan
+    family-names: Choi
+    orcid: "https://orcid.org/0000-0002-4330-7710"
+    affiliation: "Department of Chemistry, Inha University, Incheon 22212, Republic of Korea"
+preferred-citation:
+  type: article
+  title: "Accelerating Density-Fitted Exchange with Fused INT8 Contractions and Lossless Compression on a Workstation GPU"
+  year: 2026
+  authors:
+    - given-names: Yoonsung
+      family-names: Lee
+      orcid: "https://orcid.org/0009-0002-8057-5156"
+    - given-names: Hyungjun
+      family-names: Kim
+      orcid: "https://orcid.org/0000-0002-7204-3718"
+    - given-names: Sunghwan
+      family-names: Choi
+      orcid: "https://orcid.org/0000-0002-4330-7710"
