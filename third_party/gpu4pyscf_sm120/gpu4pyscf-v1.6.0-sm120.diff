@@ -1,0 +1,527 @@
+diff --git a/gpu4pyscf/lib/gint/cint2e.cuh b/gpu4pyscf/lib/gint/cint2e.cuh
+index 17dd552..8781bfb 100644
+--- a/gpu4pyscf/lib/gint/cint2e.cuh
++++ b/gpu4pyscf/lib/gint/cint2e.cuh
+@@ -20,6 +20,8 @@
+ 
+ //extern __constant__ GINTEnvVars c_envs;
+ extern __constant__ BasisProdCache c_bpcache;
++// int8_scf patch: guarded upload (see constant.cu)
++extern "C" cudaError_t GINTupload_bpcache(const BasisProdCache *bpcache);
+ //extern __constant__ int16_t c_idx4c[NFffff*3];
+ 
+ extern __constant__ int c_idx[TOT_NF*3];
+diff --git a/gpu4pyscf/lib/gint/constant.cu b/gpu4pyscf/lib/gint/constant.cu
+index 4c71be9..54c0a1c 100644
+--- a/gpu4pyscf/lib/gint/constant.cu
++++ b/gpu4pyscf/lib/gint/constant.cu
+@@ -14,10 +14,58 @@
+  * limitations under the License.
+  */
+ 
++#include <string.h>
++#include <atomic>
++#include <mutex>
+ #include "gint.h"
+ 
+ //__constant__ GINTEnvVars c_envs;
+ __constant__ BasisProdCache c_bpcache;
++
++/* int8_scf patch (2026-08-03/15/20): guarded upload — skip the synchronous
++ * cudaMemcpyToSymbol when the same immutable BasisProdCache is already
++ * resident.  Measured 172us/call x 1260 calls per setup on B200. c_bpcache is
++ * one shared symbol uploaded from 12 TUs, so the tracker must live here
++ * (single authority) or a direct upload elsewhere would make a local cache
++ * stale.
++ *
++ * Do not use host pointer identity as the fast path.  GINTdel_basis_prod frees
++ * the cache object, and malloc commonly gives its address to the next context.
++ * The old lock-free pointer hit then kept c_bpcache's freed device pointers and
++ * the next integral kernel failed with cudaErrorIllegalAddress.  Compare the
++ * complete, zero-initialized snapshot while holding the lock instead.  This is
++ * a tiny host memcmp/mutex per issue; it still avoids the 172us CUDA upload. */
++static BasisProdCache _last_bpcache;
++static std::atomic<const BasisProdCache *> _last_bpcache_ptr(NULL);
++static std::mutex _bpcache_mutex;
++
++// Native loads libgint dynamically.  Make the lifetime-safe cache contract
++// machine-checkable so an older pointer-identity build cannot be paired with a
++// newer core and fail nondeterministically after deployment.
++extern "C" int GINTbpcache_guard_version(void)
++{
++    return 2;
++}
++
++extern "C" cudaError_t GINTupload_bpcache(const BasisProdCache *bpcache)
++{
++    // issue_threads>1 may enter this ABI concurrently.  The snapshot and its
++    // validity marker are one transaction, so every read belongs under the
++    // same lock as the upload/publication.
++    std::lock_guard<std::mutex> guard(_bpcache_mutex);
++    if (_last_bpcache_ptr.load(std::memory_order_relaxed) != NULL &&
++        memcmp(&_last_bpcache, bpcache, sizeof(BasisProdCache)) == 0) {
++        return cudaSuccess;
++    }
++    cudaError_t err = cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache));
++    if (err != cudaSuccess) {
++        _last_bpcache_ptr.store(NULL, std::memory_order_release);
++        return err;
++    }
++    memcpy(&_last_bpcache, bpcache, sizeof(BasisProdCache));
++    _last_bpcache_ptr.store(bpcache, std::memory_order_release);
++    return cudaSuccess;
++}
+ //__constant__ int16_t c_idx4c[NFffff*3];
+ 
+ // Generated with GINTinit_index1d_xyz
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e.cu
+index 70da7ea..fd2d49b 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e.cu
+@@ -163,7 +163,7 @@ int GINTfill_int3c1e(const cudaStream_t stream, const BasisProdCache* bpcache,
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -213,7 +213,7 @@ int GINTfill_int3c1e_charge_contracted(const cudaStream_t stream, const BasisPro
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -263,7 +263,7 @@ int GINTfill_int3c1e_density_contracted(const cudaStream_t stream, const BasisPr
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ip.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ip.cu
+index 3ee7c42..4e10d64 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ip.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ip.cu
+@@ -265,7 +265,7 @@ int GINTfill_int3c1e_ip(const cudaStream_t stream, const BasisProdCache* bpcache
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -316,7 +316,7 @@ int GINTfill_int3c1e_ip1_density_contracted(const cudaStream_t stream, const Bas
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -367,7 +367,7 @@ int GINTfill_int3c1e_ip1_charge_contracted(const cudaStream_t stream, const Basi
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -417,7 +417,7 @@ int GINTfill_int3c1e_ip2_density_contracted(const cudaStream_t stream, const Bas
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -474,7 +474,7 @@ int GINTfill_int3c1e_ip2_charge_contracted(const cudaStream_t stream, const Basi
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ipip.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ipip.cu
+index 4f3a3de..bca609a 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ipip.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c1e_ipip.cu
+@@ -172,7 +172,7 @@ int GINTfill_int3c1e_ipip1_charge_contracted(const cudaStream_t stream, const Ba
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -222,7 +222,7 @@ int GINTfill_int3c1e_ipvip1_charge_contracted(const cudaStream_t stream, const B
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -272,7 +272,7 @@ int GINTfill_int3c1e_ip1ip2_charge_contracted(const cudaStream_t stream, const B
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+@@ -322,7 +322,7 @@ int GINTfill_int3c1e_ipip2_density_contracted(const cudaStream_t stream, const B
+         return 2;
+     }
+ 
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     const int* bas_pairs_locs = bpcache->bas_pairs_locs;
+     const int* primitive_pairs_locs = bpcache->primitive_pairs_locs;
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e.cu
+index 8cf8ead..52b77a5 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e.cu
+@@ -18,6 +18,7 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <mutex>
+ #include <cuda_runtime.h>
+ 
+ #include "gint.h"
+@@ -33,7 +34,47 @@
+ #include "g2e_root3.cu"
+ #include "g3c2e.cu"
+ 
+-static int GINTfill_int3c2e_tasks(ERITensor *eri, BasisProdOffsets *offsets, GINTEnvVars *envs, cudaStream_t stream)
++// The generic int3c2e kernel needs a dynamic-shared-memory attribute.  The
++// attribute is a property of the loaded kernel, not of an individual AO/aux
++// block, but the old path called cudaFuncSetAttribute once for every fill.
++// Large molecules issue thousands of fills, so keep the successful setting
++// per shared-memory size.  GINT is used with one CUDA device per process (the
++// same assumption as the guarded c_bpcache upload below); failed settings are
++// cached too so an invalid request keeps the historical error behaviour.
++namespace {
++// NOTE: The attribute is ONE value per kernel function -- the last call wins.  A
++// per-gsize "already configured" cache is therefore wrong: after a large
++// gsize was set, a smaller request lowers the limit, and the next large
++// request finds its once-flag done and launches over the limit ->
++// cudaErrorInvalidArgument.  Organic sets rarely reach this generic path;
++// metals (d functions x high auxiliary l) walk it with several gsizes in
++// mixed order and broke every one of them (2026-08-17: ferrocene, ZnCl2,
++// CuCl, TiO2 -- all fine with the pre-cache build).
++// Cache the high-water mark instead: a limit at or above the request is
++// still valid, so only raise it, never lower it.
++std::mutex g_int3c2e_attr_mutex;
++int g_int3c2e_attr_bytes = -1;      // configured MaxDynamicSharedMemorySize
++cudaError_t g_int3c2e_attr_status = cudaSuccess;
++
++cudaError_t configure_int3c2e_dynamic_smem(int gsize)
++{
++    const int wanted = (gsize + 16) * static_cast<int>(sizeof(double));
++    std::lock_guard<std::mutex> lock(g_int3c2e_attr_mutex);
++    if (g_int3c2e_attr_status == cudaSuccess && wanted <= g_int3c2e_attr_bytes) {
++        return cudaSuccess;
++    }
++    const cudaError_t status = cudaFuncSetAttribute(
++        GINTfill_int3c2e_kernel,
++        cudaFuncAttributeMaxDynamicSharedMemorySize, wanted);
++    g_int3c2e_attr_status = status;
++    if (status == cudaSuccess) g_int3c2e_attr_bytes = wanted;
++    return status;
++}
++} // namespace
++
++static int GINTfill_int3c2e_tasks(ERITensor *eri, BasisProdOffsets *offsets,
++                                  GINTEnvVars *envs, cudaStream_t stream,
++                                  bool check_launch_error)
+ {
+     int nrys_roots = envs->nrys_roots;
+     int ntasks_ij = offsets->ntasks_ij;
+@@ -82,10 +123,7 @@ static int GINTfill_int3c2e_tasks(ERITensor *eri, BasisProdOffsets *offsets, GIN
+             dim3 threads(THREADSX*THREADSY);
+             dim3 blocks(ntasks_ij, ntasks_kl);
+             const int gsize = 3*nrys_roots*(li+1)*(lj+1)*(lk+1);
+-            cudaError_t err = cudaFuncSetAttribute(
+-                GINTfill_int3c2e_kernel,
+-                cudaFuncAttributeMaxDynamicSharedMemorySize,
+-                (gsize+16)*sizeof(double));
++            cudaError_t err = configure_int3c2e_dynamic_smem(gsize);
+             if (err != cudaSuccess) {
+                 fprintf(stderr, "CUDA Error of GINTfill_int3c2e_kernel: %s\n", cudaGetErrorString(err));
+                 return 1;
+@@ -95,19 +133,25 @@ static int GINTfill_int3c2e_tasks(ERITensor *eri, BasisProdOffsets *offsets, GIN
+         }
+     }
+ 
+-    cudaError_t err = cudaGetLastError();
+-    if (err != cudaSuccess) {
+-        fprintf(stderr, "CUDA Error of GINTfill_int3c2e_kernel: %s\n", cudaGetErrorString(err));
+-        return 1;
++    if (check_launch_error) {
++        cudaError_t err = cudaGetLastError();
++        if (err != cudaSuccess) {
++            fprintf(stderr, "CUDA Error of GINTfill_int3c2e_kernel: %s\n", cudaGetErrorString(err));
++            return 1;
++        }
+     }
+     return 0;
+ }
+ 
+-extern "C" {
+-int GINTfill_int3c2e(cudaStream_t stream, BasisProdCache *bpcache, double *eri, int nao,
+-                   int *strides, int *ao_offsets,
+-                   int *bins_locs_ij, int *bins_locs_kl, int nbins,
+-                   int cp_ij_id, int cp_kl_id, double omega)
++// One task has a small, fixed descriptor footprint.  Keep the implementation
++// shared by the historical ABI and the batch entry point below; the latter
++// avoids crossing the dlsym function pointer and checking the CUDA launch
++// status once per auxiliary run.
++static int GINTfill_int3c2e_one(
++    cudaStream_t stream, BasisProdCache *bpcache, double *eri, int nao,
++    const int *strides, const int *ao_offsets, const int *bins_locs_ij,
++    const int *bins_locs_kl, int nbins, int cp_ij_id, int cp_kl_id,
++    double omega, bool upload_cache, bool check_launch_error)
+ {
+     ContractionProdType *cp_ij = bpcache->cptype + cp_ij_id;
+     ContractionProdType *cp_kl = bpcache->cptype + cp_kl_id;
+@@ -116,15 +160,13 @@ int GINTfill_int3c2e(cudaStream_t stream, BasisProdCache *bpcache, double *eri,
+ 
+     GINTinit_EnvVars(&envs, cp_ij, cp_kl, ng);
+     envs.omega = omega;
++    if (envs.nrys_roots > 9) return 2;
+ 
+-    if (envs.nrys_roots > 9) {
+-        return 2;
++    if (upload_cache) {
++        const cudaError_t upload = GINTupload_bpcache(bpcache);
++        if (upload != cudaSuccess) return 1;
+     }
+ 
+-    //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+-    // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
+-
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+     eritensor.stride_k = strides[2];
+@@ -143,33 +185,74 @@ int GINTfill_int3c2e(cudaStream_t stream, BasisProdCache *bpcache, double *eri,
+         int bas_kl0 = bins_locs_kl[kl_bin];
+         int bas_kl1 = bins_locs_kl[kl_bin+1];
+         int ntasks_kl = bas_kl1 - bas_kl0;
+-        if (ntasks_kl <= 0) {
+-            continue;
+-        }
++        if (ntasks_kl <= 0) continue;
+         // ij_bin + kl_bin < nbins <~> e_ij*e_kl < cutoff
+         int ij_bin1 = nbins - kl_bin;
+         int bas_ij0 = bins_locs_ij[0];
+         int bas_ij1 = bins_locs_ij[ij_bin1];
+         int ntasks_ij = bas_ij1 - bas_ij0;
+-        if (ntasks_ij <= 0) {
+-            continue;
+-        }
++        if (ntasks_ij <= 0) continue;
+         offsets.ntasks_ij = ntasks_ij;
+         offsets.ntasks_kl = ntasks_kl;
+         offsets.bas_ij = bas_pairs_locs[cp_ij_id] + bas_ij0;
+         offsets.bas_kl = bas_pairs_locs[cp_kl_id] + bas_kl0;
++        offsets.primitive_ij = primitive_pairs_locs[cp_ij_id] +
++            bas_ij0 * envs.nprim_ij;
++        offsets.primitive_kl = primitive_pairs_locs[cp_kl_id] +
++            bas_kl0 * envs.nprim_kl;
++        const int err = GINTfill_int3c2e_tasks(
++            &eritensor, &offsets, &envs, stream, check_launch_error);
++        if (err != 0) return err;
++    }
++    return 0;
++}
+ 
+-        offsets.primitive_ij = primitive_pairs_locs[cp_ij_id] + bas_ij0 * envs.nprim_ij;
+-        offsets.primitive_kl = primitive_pairs_locs[cp_kl_id] + bas_kl0 * envs.nprim_kl;
+-
+-        int err = -1;
+-        err = GINTfill_int3c2e_tasks(&eritensor, &offsets, &envs, stream);
++extern "C" {
++int GINTfill_int3c2e(cudaStream_t stream, BasisProdCache *bpcache, double *eri, int nao,
++                   int *strides, int *ao_offsets,
++                   int *bins_locs_ij, int *bins_locs_kl, int nbins,
++                   int cp_ij_id, int cp_kl_id, double omega)
++{
++    return GINTfill_int3c2e_one(
++        stream, bpcache, eri, nao, strides, ao_offsets,
++        bins_locs_ij, bins_locs_kl, nbins, cp_ij_id, cp_kl_id,
++        omega, true, true);
++}
+ 
+-        if (err != 0) {
+-            return err;
+-        }
++// Native's production path submits several adjacent auxiliary runs for one
++// AO-pair block.  Their strides and ij bins are common; only the output row,
++// auxiliary pair range and contraction-product id vary.  Keep those calls in
++// one ABI entry so the constant-cache upload and CUDA launch-status check are
++// paid once per block rather than once per run.  All descriptors are consumed
++// synchronously while this function is on the host; the arrays may therefore
++// be short-lived caller-owned vectors.
++int GINTfill_int3c2e_batch(
++    cudaStream_t stream, BasisProdCache *bpcache,
++    double *const *outputs, const int *k_offsets, const int *kl_counts,
++    const int *cp_kl_ids, int count, int nao, const int *strides,
++    const int *ao_ij_offsets, int ncart, const int *bins_locs_ij,
++    int cp_ij_id, double omega)
++{
++    if (count <= 0) return 0;
++    const cudaError_t upload = GINTupload_bpcache(bpcache);
++    if (upload != cudaSuccess) return 1;
++    for (int index = 0; index < count; ++index) {
++        const int ao_offsets[4] = {
++            ao_ij_offsets[0], ao_ij_offsets[1],
++            ncart + 1 + k_offsets[index], ncart};
++        const int bins_locs_kl[2] = {0, kl_counts[index]};
++        const int status = GINTfill_int3c2e_one(
++            stream, bpcache, outputs[index], nao, strides, ao_offsets,
++            bins_locs_ij, bins_locs_kl, 1, cp_ij_id, cp_kl_ids[index],
++            omega, false, false);
++        if (status != 0) return status;
++    }
++    const cudaError_t error = cudaGetLastError();
++    if (error != cudaSuccess) {
++        fprintf(stderr, "CUDA Error of GINTfill_int3c2e_batch: %s\n",
++                cudaGetErrorString(error));
++        return 1;
+     }
+-
+     return 0;
+ }
+ }
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_general.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_general.cu
+index b62b3ad..22e3d0b 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_general.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_general.cu
+@@ -239,7 +239,7 @@ int GINTfill_int3c2e_ip(cudaStream_t stream, BasisProdCache *bpcache, double *er
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+@@ -333,7 +333,7 @@ int GINTfill_int3c2e_general(cudaStream_t stream, BasisProdCache *bpcache, doubl
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1.cu
+index ab5875f..f56b0ea 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1.cu
+@@ -154,7 +154,7 @@ int GINTfill_int3c2e_ip1(cudaStream_t stream, BasisProdCache *bpcache, double *e
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1ip2.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1ip2.cu
+index 937c69a..4ec0dd6 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1ip2.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip1ip2.cu
+@@ -156,7 +156,7 @@ int GINTfill_int3c2e_ip1ip2(cudaStream_t stream, BasisProdCache *bpcache, double
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip2.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip2.cu
+index 012ace1..1006f82 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip2.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ip2.cu
+@@ -150,7 +150,7 @@ int GINTfill_int3c2e_ip2(cudaStream_t stream, BasisProdCache *bpcache, double *e
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip1.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip1.cu
+index 0ba1bfa..0ef9c0d 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip1.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip1.cu
+@@ -156,7 +156,7 @@ int GINTfill_int3c2e_ipip1(cudaStream_t stream, BasisProdCache *bpcache, double
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip2.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip2.cu
+index 1b5a688..d2216ae 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip2.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipip2.cu
+@@ -158,7 +158,7 @@ int GINTfill_int3c2e_ipip2(cudaStream_t stream, BasisProdCache *bpcache, double
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipvip1.cu b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipvip1.cu
+index 7bbccdb..eff5d5a 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipvip1.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_int3c2e_ipvip1.cu
+@@ -159,7 +159,7 @@ int GINTfill_int3c2e_ipvip1(cudaStream_t stream, BasisProdCache *bpcache, double
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+ 
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+diff --git a/gpu4pyscf/lib/gint/nr_fill_ao_ints.cu b/gpu4pyscf/lib/gint/nr_fill_ao_ints.cu
+index d75d99c..916bbbe 100644
+--- a/gpu4pyscf/lib/gint/nr_fill_ao_ints.cu
++++ b/gpu4pyscf/lib/gint/nr_fill_ao_ints.cu
+@@ -149,7 +149,7 @@ int GINTfill_int2e(cudaStream_t stream, BasisProdCache *bpcache, double *eri, in
+ 
+     //checkCudaErrors(cudaMemcpyToSymbol(c_envs, &envs, sizeof(GINTEnvVars)));
+     // move bpcache to constant memory
+-    checkCudaErrors(cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache)));
++    checkCudaErrors(GINTupload_bpcache(bpcache));
+     ERITensor eritensor;
+     eritensor.stride_j = strides[1];
+     eritensor.stride_k = strides[2];

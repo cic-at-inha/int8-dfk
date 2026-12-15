@@ -1,0 +1,57 @@
+diff --git a/gpu4pyscf/lib/gint/constant.cu b/gpu4pyscf/lib/gint/constant.cu
+--- a/gpu4pyscf/lib/gint/constant.cu
++++ b/gpu4pyscf/lib/gint/constant.cu
+@@ -25,31 +25,36 @@ __constant__ BasisProdCache c_bpcache;
+-/* int8_scf patch (2026-08-03/15): guarded upload — skip the synchronous
++/* int8_scf patch (2026-08-03/15/20): guarded upload — skip the synchronous
+  * cudaMemcpyToSymbol when the same immutable BasisProdCache is already
+  * resident.  Measured 172us/call x 1260 calls per setup on B200. c_bpcache is
+  * one shared symbol uploaded from 12 TUs, so the tracker must live here
+  * (single authority) or a direct upload elsewhere would make a local cache
+- * stale.  The native ABI keeps one cache object alive for the complete GINT
+- * sweep, so pointer identity is the hot path; the byte comparison remains as
+- * a conservative fallback for callers that use a different object with the
+- * same contents. */
++ * stale.
++ *
++ * Do not use host pointer identity as the fast path.  GINTdel_basis_prod frees
++ * the cache object, and malloc commonly gives its address to the next context.
++ * The old lock-free pointer hit then kept c_bpcache's freed device pointers and
++ * the next integral kernel failed with cudaErrorIllegalAddress.  Compare the
++ * complete, zero-initialized snapshot while holding the lock instead.  This is
++ * a tiny host memcmp/mutex per issue; it still avoids the 172us CUDA upload. */
+ static BasisProdCache _last_bpcache;
+ static std::atomic<const BasisProdCache *> _last_bpcache_ptr(NULL);
+ static std::mutex _bpcache_mutex;
+ 
++// Native loads libgint dynamically.  Make the lifetime-safe cache contract
++// machine-checkable so an older pointer-identity build cannot be paired with a
++// newer core and fail nondeterministically after deployment.
++extern "C" int GINTbpcache_guard_version(void)
++{
++    return 2;
++}
++
+ extern "C" cudaError_t GINTupload_bpcache(const BasisProdCache *bpcache)
+ {
+-    // Pointer identity is the hot path and can be checked lock-free.  A
+-    // release publication below guarantees that the constant upload and the
+-    // host snapshot are complete before another issue thread observes it.
+-    if (_last_bpcache_ptr.load(std::memory_order_acquire) == bpcache) {
+-        return cudaSuccess;
+-    }
+-    // Different cache objects are rare (normally one immutable cache per
+-    // build), but the byte-equality fallback and the first upload need a
+-    // lock: issue_threads>1 may enter this ABI concurrently.
++    // issue_threads>1 may enter this ABI concurrently.  The snapshot and its
++    // validity marker are one transaction, so every read belongs under the
++    // same lock as the upload/publication.
+     std::lock_guard<std::mutex> guard(_bpcache_mutex);
+-    if (_last_bpcache_ptr.load(std::memory_order_relaxed) == bpcache ||
+-        (_last_bpcache_ptr.load(std::memory_order_relaxed) != NULL &&
+-         memcmp(&_last_bpcache, bpcache, sizeof(BasisProdCache)) == 0)) {
++    if (_last_bpcache_ptr.load(std::memory_order_relaxed) != NULL &&
++        memcmp(&_last_bpcache, bpcache, sizeof(BasisProdCache)) == 0) {
+         return cudaSuccess;
+     }
+     cudaError_t err = cudaMemcpyToSymbol(c_bpcache, bpcache, sizeof(BasisProdCache));

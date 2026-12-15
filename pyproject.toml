@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "int8-dfk"
+version = "1.0.0"
+description = "Native INT8-only density-fitted Hartree-Fock exchange (INT8-DFK / K5) for NVIDIA SM120 Blackwell GPUs"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+authors = [
+    {name = "Yoonsung Lee"},
+    {name = "Hyungjun Kim"},
+    {name = "Sunghwan Choi"},
+]
+keywords = [
+    "quantum chemistry",
+    "Hartree-Fock",
+    "density fitting",
+    "INT8",
+    "Tensor Core",
+    "CUDA",
+    "Blackwell",
+    "PySCF",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "pyscf>=2.7",
+    "gpu4pyscf-cuda13x==1.6.0",
+    "cupy-cuda13x",
+    "scipy>=1.11",
+    "h5py>=3.10",
+]
+figures = [
+    "matplotlib>=3.8",
+    "pandas>=2.1",
+    "pillow>=10.0",
+    "seaborn>=0.13",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/cic-at-inha/int8-dfk"
+Repository = "https://github.com/cic-at-inha/int8-dfk"
+Issues = "https://github.com/cic-at-inha/int8-dfk/issues"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+py-modules = ["knobs", "gpu_array", "xyz_io"]
+
+[tool.setuptools.packages.find]
+where = ["python"]
+include = ["int8_scf*", "g4x*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["python"]
+markers = [
+    "gpu: tests requiring an NVIDIA SM120 GPU, PySCF, CuPy, and compiled libint8dfk_core.so",
+]

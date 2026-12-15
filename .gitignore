@@ -1,0 +1,22 @@
+# Build artifacts
+csrc/build/
+*.o
+*.so
+*.a
+*.cubin
+*.fatbin
+*.ptx
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.venv/
+
+# Generated figures & temporary benchmark outputs
+paper_data/figures/
+*.tmp
+.DS_Store

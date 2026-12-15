@@ -1,0 +1,35 @@
+name: CI (CPU tests & figure reproduction)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  cpu-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU test and figure dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[figures,dev]" pillow
+
+      - name: Run pure-C++17 host contract tests
+        run: make -C csrc host-test
+
+      - name: Run Python contract tests
+        run: pytest -v tests/
+
+      - name: Reproduce all manuscript and SI figures
+        run: |
+          python3 paper_data/scripts/make_all_figures.py --out-dir /tmp/ci_figures
+          ls -lh /tmp/ci_figures/

@@ -1,0 +1,97 @@
+[
+  {
+    "mol": "water300",
+    "nao": 7200,
+    "naux": 33900,
+    "nocc": 1500,
+    "ok": true,
+    "mode": "limit-mode",
+    "B_raw_GB": 468.9494016,
+    "B_zc32_GB": 129.31890336,
+    "gpu_MiB_max": 24493.0,
+    "setup_s": 1738.6930863701273,
+    "call_ms": [
+      95301.1511771474
+    ],
+    "acc_columns": 24,
+    "K_rel_fro": 5.341939769514329e-10,
+    "wide_columns": 1488,
+    "wide_K_rel_fro": 5.282203217900306e-10
+  },
+  {
+    "mol": "alk330",
+    "nao": 7930,
+    "naux": 36666,
+    "nocc": 1321,
+    "ok": true,
+    "mode": "limit-mode",
+    "B_raw_GB": 193.54023936,
+    "B_zc32_GB": 62.750716896,
+    "gpu_MiB_max": 29449.0,
+    "setup_s": 695.5434381791856,
+    "call_ms": [
+      57071.78929913789
+    ],
+    "acc_columns": 4,
+    "K_rel_fro": 6.400400711310174e-10,
+    "wide_columns": 1320,
+    "wide_K_rel_fro": 6.023518471272081e-10
+  },
+  {
+    "mol": "water700",
+    "nao": 16800,
+    "naux": 79100,
+    "nocc": 3500,
+    "ok": true,
+    "mode": "limit-mode",
+    "B_raw_GB": 2844.3761472,
+    "B_zc32_GB": 692.940124256,
+    "gpu_MiB_max": 68889.0,
+    "setup_s": 22348.755989554105,
+    "call_ms": [
+      2332839.903909946
+    ],
+    "acc_columns": 4,
+    "K_rel_fro": 1.4508948167499188e-09,
+    "wide_columns": null,
+    "wide_K_rel_fro": null
+  },
+  {
+    "mol": "water900",
+    "nao": 21600,
+    "naux": 101700,
+    "nocc": 4500,
+    "ok": true,
+    "mode": "limit-mode",
+    "B_raw_GB": 4834.3855872,
+    "B_zc32_GB": 1130.876915776,
+    "gpu_MiB_max": 79757.0,
+    "setup_s": 47852.10599251301,
+    "call_ms": [
+      6208661.200481001
+    ],
+    "acc_columns": 4,
+    "K_rel_fro": 1.4091100900210159e-09,
+    "wide_columns": 4500,
+    "wide_K_rel_fro": 1.4690352609410279e-09
+  },
+  {
+    "mol": "water1000",
+    "nao": 24000,
+    "naux": 113000,
+    "nocc": 5000,
+    "ok": true,
+    "mode": "limit-mode",
+    "B_raw_GB": 6055.3518144,
+    "B_zc32_GB": 1392.035216864,
+    "gpu_MiB_max": 83297.0,
+    "setup_s": 71903.3020803181,
+    "call_ms": [
+      9485504.619992804
+    ],
+    "acc_columns": 4,
+    "K_rel_fro": 1.6187583987032978e-09,
+    "wide_columns": 5000,
+    "wide_K_rel_fro": 1.7134159005787342e-09
+  }
+]
