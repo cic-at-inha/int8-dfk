@@ -91,7 +91,7 @@ def main():
     d = pd.read_csv(PAPER_DATA / "sm120_main" / "Figure_3_source_data.csv")
 
     fig, axes = plt.subplots(2, 4, figsize=(6.30, 4.65))
-    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.10, top=0.825, wspace=0.39, hspace=0.42)
+    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.205, top=0.922, wspace=0.39, hspace=0.42)
 
     rows = [
         ("pure-K", "Time per K build (ms)", (1, 2e6)),
@@ -170,8 +170,8 @@ def main():
 
     fig.legend(
         handles, labels,
-        loc="upper center", ncol=3, frameon=False, fontsize=7.3,
-        bbox_to_anchor=(0.515, 0.992), columnspacing=1.15, handlelength=2.1, handletextpad=0.45, labelspacing=0.35,
+        loc="lower center", ncol=3, frameon=False, fontsize=7.3,
+        bbox_to_anchor=(0.518, 0.012), columnspacing=1.15, handlelength=2.1, handletextpad=0.45, labelspacing=0.35,
     )
 
     png_path = out_dir / "Figure_3.png"

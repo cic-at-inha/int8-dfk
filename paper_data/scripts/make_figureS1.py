@@ -72,7 +72,7 @@ WALL_KEY = {
     "Water clusters": ("water", 4),
     "Polyglycine": ("gly", 4),
     "Organic molecules": ("org168x", 4),
-    "Peptides and proteins": ("pdb", 8),
+    "Peptides and proteins": ("pdb", 4),
 }
 
 
@@ -170,28 +170,28 @@ def build_family_grids(ceilings: dict[str, dict], measured: dict[tuple[str, int]
         ],
         "Alkane chains": [
             ("alk330", 7930),
-            ("alk680_model", 16330),
+            ("alk520_model", 12490),
             ("alk930_model", 22330),
             ("alk1200_model", 28810),
             ("alk_wall", ceilings["Alkane chains"]["nao"]),
         ],
         "Polyglycine": [
-            ("gly110_model", 7834),
-            ("gly228_model", 16220),
-            ("gly310_model", 22034),
-            ("gly387_model", 27520),
+            ("gly110", 7834),
+            ("gly176", 12520),
+            ("gly310", 22034),
+            ("gly410_model", 29134),
             ("gly_wall", ceilings["Polyglycine"]["nao"]),
         ],
         "Organic molecules": [
-            ("org168x5_model", 7710),
-            ("org168x8_model", 12336),
+            ("org168x5", 7710),
+            ("org168x8", 12336),
             ("org168x11_model", 16962),
             ("org168x14_model", 21588),
             ("org168x_wall", ceilings["Organic molecules"]["nao"]),
         ],
         "Peptides and proteins": [
-            ("pdb1gab_model", 8026),
-            ("pdb1wr0_model", 12256),
+            ("pdb1gab", 8026),
+            ("pdb1wr0", 12256),
             ("pdb_15k_model", 15286),
             ("pdb_18k_model", 18316),
             ("pdb_wall", ceilings["Peptides and proteins"]["nao"]),
@@ -217,6 +217,7 @@ def main():
     wall_fn = walls_ns["wall"]
     measured = load_limit_measured()
     assert ("Water clusters", 24000) in measured, "Expected passing water1000 in limit_summary.json"
+    assert len(measured) == 12, f"Expected 12 measured limit-mode runs, got {len(measured)}"
 
     ceilings: dict[str, dict] = {}
     for fam in ORDER:
@@ -226,7 +227,7 @@ def main():
             "nao": nmax,
             "hit": hit[0],
             "zc32_tb": emax["SSD"] / 1e12,
-            "gpu_gib": max(emax["assembly"], emax["K phase"]) / GIB,
+            "gpu_gib": max(emax["solve"], emax["assembly"], emax["K phase"]) / GIB,
         }
 
     grids = build_family_grids(ceilings, measured)
@@ -249,7 +250,7 @@ def main():
                     "nao": nao,
                     "zc32_tb": e["SSD"] / 1e12,
                     "fp64_tb": np.nan,
-                    "peak_gpu_gib": max(e["assembly"], e["K phase"]) / GIB,
+                    "peak_gpu_gib": max(e["solve"], e["assembly"], e["K phase"]) / GIB,
                     "measured": False,
                     "is_limit": is_end,
                     "status": f"projected ({ceilings[fam]['hit']} wall)" if is_end else "projected (model)",
@@ -267,8 +268,8 @@ def main():
     fmt_y_log = FuncFormatter(lambda v, _: f"{v:g}")
 
     def style_ax(ax):
-        ax.set_xlim(5000, 35500)
-        ax.xaxis.set_major_locator(FixedLocator([10000, 20000, 30000]))
+        ax.set_xlim(5000, 41500)
+        ax.xaxis.set_major_locator(FixedLocator([10000, 20000, 30000, 40000]))
         ax.xaxis.set_minor_locator(FixedLocator([5000, 15000, 25000, 35000]))
         ax.xaxis.set_major_formatter(fmt_x)
         ax.grid(axis="y", color=GRID, lw=0.55)
@@ -276,11 +277,11 @@ def main():
         ax.set_xlabel("Number of AOs")
 
     fig, (aA, aB) = plt.subplots(1, 2, figsize=(6.30, 3.35))
-    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.14, top=0.77, wspace=0.31)
+    fig.subplots_adjust(left=0.095, right=0.970, bottom=0.14, top=0.77, wspace=0.31)
 
     aA.axhline(SSD_CAP_TB, color="#555555", lw=0.95, ls="--", zorder=1)
     aA.text(
-        35100, SSD_CAP_TB * 1.32, "1.68 TB (85% SSD)",
+        40800, SSD_CAP_TB * 1.32, "1.68 TB (85% SSD)",
         fontsize=7.1, color="#4D4D4D", ha="right", va="bottom",
     )
     aB.axhline(GPU_CAP_GIB, color="#555555", lw=0.95, ls="--", zorder=1)
