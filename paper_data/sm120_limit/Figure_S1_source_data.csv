@@ -1,26 +1,26 @@
 molecule,family,nao,zc32_tb,fp64_tb,peak_gpu_gib,status,source
-alk330,Alkane chains,7930,0.062750716896,0.309664382976,28.7587890625,measured (limit-mode),limit_summary.json
-alk680_model,Alkane chains,16330,0.20622055368230763,,34.209120308497376,projected (model),family_walls.py (G2_SPLIT_K=4)
-alk930_model,Alkane chains,22330,0.3856,,52.17350731790066,projected (model),family_walls.py (G2_SPLIT_K=4)
-alk1200_model,Alkane chains,28810,0.6418685482530194,,75.0897760037758,projected (model),family_walls.py (G2_SPLIT_K=4)
-alk_wall,Alkane chains,33060,0.8452112666554223,,92.10167898140944,projected (K phase wall),family_walls.py (G2_SPLIT_K=4)
+alk330,Alkane chains,7930,0.06275071692800001,0.309664382976,22.4130859375,measured (limit-mode),limit_summary.json
+alk520_model,Alkane chains,12490,0.13869168304000004,,32.827028557211165,projected (model),family_walls.py (G2_SPLIT_K=4)
+alk930_model,Alkane chains,22330,0.44330536553107247,,51.82011068016421,projected (model),family_walls.py (G2_SPLIT_K=4)
+alk1200_model,Alkane chains,28810,0.737924718377084,,67.98604195532857,projected (model),family_walls.py (G2_SPLIT_K=4)
+alk_wall,Alkane chains,36860,1.2079145244294922,,92.11164493685428,projected (solve wall),family_walls.py (G2_SPLIT_K=4)
 water300,Water clusters,7200,0.12931890336000001,0.75031904256,23.9189453125,measured (limit-mode),limit_summary.json
 water700,Water clusters,16800,0.692940124256,4.55100183552,67.2744140625,measured (limit-mode),limit_summary.json
 water900,Water clusters,21600,1.1308769157760001,7.735016939520001,77.8876953125,measured (limit-mode),limit_summary.json
 water1000,Water clusters,24000,1.392035216864,9.68856290304,81.3447265625,measured (limit-mode),limit_summary.json
-water_wall,Water clusters,26190,1.6748087223410202,,89.4604109724781,projected (SSD wall),family_walls.py (G2_SPLIT_K=4)
-gly110_model,Polyglycine,7834,0.046051058331637265,,17.606253440714774,projected (model),family_walls.py (G2_SPLIT_K=4)
-gly228_model,Polyglycine,16220,0.19741228745735434,,33.8254387831043,projected (model),family_walls.py (G2_SPLIT_K=4)
-gly310_model,Polyglycine,22034,0.3643,,51.185584500432014,projected (model),family_walls.py (G2_SPLIT_K=4)
-gly387_model,Polyglycine,27520,0.5682891182991812,,70.30181549141213,projected (model),family_walls.py (G2_SPLIT_K=4)
-gly_wall,Polyglycine,33014,0.8178408044120448,,92.10780177494057,projected (K phase wall),family_walls.py (G2_SPLIT_K=4)
-org168x5_model,Organic molecules,7710,0.13841614440043148,,28.13979908823967,projected (model),family_walls.py (G2_SPLIT_K=4)
-org168x8_model,Organic molecules,12336,0.3611000000000001,,40.2467200756073,projected (model),family_walls.py (G2_SPLIT_K=4)
-org168x11_model,Organic molecules,16962,0.6913574480270536,,53.45913097414248,projected (model),family_walls.py (G2_SPLIT_K=4)
-org168x14_model,Organic molecules,21588,1.1304990103318273,,67.73516249187155,projected (model),family_walls.py (G2_SPLIT_K=4)
-org168x_wall,Organic molecules,26176,1.6745496897907108,,83.99134642783706,projected (SSD wall),family_walls.py (G2_SPLIT_K=4)
-pdb1gab_model,Peptides and proteins,8026,0.21749831472647144,,34.35001990199089,projected (model),family_walls.py (G2_SPLIT_K=8)
-pdb1wr0_model,Peptides and proteins,12256,0.5265,,49.15077781677246,projected (model),family_walls.py (G2_SPLIT_K=8)
-pdb_15k_model,Peptides and proteins,15286,0.8346995117693863,,60.47733074930797,projected (model),family_walls.py (G2_SPLIT_K=8)
-pdb_18k_model,Peptides and proteins,18316,1.2168455002348364,,72.36358956867811,projected (model),family_walls.py (G2_SPLIT_K=8)
-pdb_wall,Peptides and proteins,21346,1.673952885704442,,84.7846050229742,projected (SSD wall),family_walls.py (G2_SPLIT_K=8)
+water_wall,Water clusters,26190,1.6748568490284441,,89.4604109724781,projected (SSD wall),family_walls.py (G2_SPLIT_K=4)
+gly110,Polyglycine,7834,0.05792501824,0.31302085632,24.0615234375,measured (limit-mode),limit_summary.json
+gly176,Polyglycine,12520,0.132757129216,0.8041169664000001,32.9736328125,measured (limit-mode),limit_summary.json
+gly310,Polyglycine,22034,0.36429686547199996,2.4933682176,47.8623046875,measured (limit-mode),limit_summary.json
+gly410_model,Polyglycine,29134,0.6369021469011448,,70.95733408699215,projected (model),family_walls.py (G2_SPLIT_K=4)
+gly_wall,Polyglycine,36064,0.9759335986157662,,92.10765051310302,projected (solve wall),family_walls.py (G2_SPLIT_K=4)
+org168x5,Organic molecules,7710,0.154220325696,0.8931443404800001,25.3720703125,measured (limit-mode),limit_summary.json
+org168x8,Organic molecules,12336,0.36108193552,2.3330066964480003,37.9052734375,measured (limit-mode),limit_summary.json
+org168x11_model,Organic molecules,16962,0.6913191562824939,,53.45913097414248,projected (model),family_walls.py (G2_SPLIT_K=4)
+org168x14_model,Organic molecules,21588,1.1304363961523574,,67.73516249187155,projected (model),family_walls.py (G2_SPLIT_K=4)
+org168x_wall,Organic molecules,26176,1.6744569426464415,,82.92147015504027,projected (SSD wall),family_walls.py (G2_SPLIT_K=4)
+pdb1gab,Peptides and proteins,8026,0.241822058944,1.29846210048,31.8466796875,measured (limit-mode),limit_summary.json
+pdb1wr0,Peptides and proteins,12256,0.526514902944,3.1574902824960005,47.4013671875,measured (limit-mode),limit_summary.json
+pdb_15k_model,Peptides and proteins,15286,0.8347153655113001,,60.47733074930797,projected (model),family_walls.py (G2_SPLIT_K=4)
+pdb_18k_model,Peptides and proteins,18316,1.216868612210149,,72.36358956867811,projected (model),family_walls.py (G2_SPLIT_K=4)
+pdb_wall,Peptides and proteins,21346,1.6739846796813782,,84.7846050229742,projected (SSD wall),family_walls.py (G2_SPLIT_K=4)

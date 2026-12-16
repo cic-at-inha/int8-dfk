@@ -129,7 +129,7 @@ def main():
         ax.xaxis.set_minor_locator(NullLocator())
 
     fig, (aA, aB) = plt.subplots(1, 2, figsize=(6.30, 3.12))
-    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.145, top=0.79, wspace=0.31)
+    fig.subplots_adjust(left=0.095, right=0.985, bottom=0.272, top=0.912, wspace=0.31)
 
     for f in ORDER:
         s = d[d["plot_family"] == f].sort_values("nao")
@@ -160,7 +160,7 @@ def main():
     aB.set_axisbelow(True)
     aB.set(xlabel="Number of AOs", ylabel="SCF time per iteration, ZC32 / RAW")
 
-    y_lbl = 0.79 + 0.035
+    y_lbl = 0.912 + 0.024
     fig.text(0.012, y_lbl, "A", fontsize=10.0, fontweight="bold", color=INK, ha="left", va="bottom")
     fig.text(0.516, y_lbl, "B", fontsize=10.0, fontweight="bold", color=INK, ha="left", va="bottom")
 
@@ -172,8 +172,8 @@ def main():
 
     fig.legend(
         handles, labels,
-        loc="upper center", ncol=3, frameon=False, fontsize=7.3,
-        bbox_to_anchor=(0.535, 0.992),
+        loc="lower center", ncol=3, frameon=False, fontsize=7.3,
+        bbox_to_anchor=(0.538, 0.014),
         columnspacing=1.55, handletextpad=0.45, labelspacing=0.35,
     )
 

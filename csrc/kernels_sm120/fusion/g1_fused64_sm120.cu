@@ -5863,7 +5863,7 @@ static int int8dfk_r54fxw_njp_cap() {
 
 extern "C" __attribute__((visibility("default")))
 int int8dfk_sm100_g1_tridir_b_ws3_supported(int kp, int njp, int b_direct) {
-  return (kp >= 128 && kp <= 4096 && (kp % 128) == 0 &&
+  return (kp >= 128 && kp <= 16384 && (kp % 128) == 0 &&
           njp >= 64 && njp <= int8dfk_r54fxw_njp_cap() && (njp % 64) == 0 &&
           (b_direct == 0 || b_direct == 1)) ? 1 : 0;
 }
@@ -5885,7 +5885,7 @@ const char* int8dfk_sm100_g1_tridir_profile_id(void) {
 extern "C" __attribute__((visibility("default")))
 const char* int8dfk_sm100_g1_tridir_manifest_json(void) {
   return "[{\"grade\":\"fused64\",\"runner\":\"tridir_smem_mma_sync\","
-         "\"kp_min\":128,\"kp_max\":4096,\"kp_step\":128,"
+         "\"kp_min\":128,\"kp_max\":16384,\"kp_step\":128,"
          "\"njp_min\":64,\"njp_max\":512,\"njp_step\":64,"
 #if INT8DFK_SM120_OPT_VARIANT == 19
          "\"tile\":[64,64,64],\"bdir\":[0,1]}]";
